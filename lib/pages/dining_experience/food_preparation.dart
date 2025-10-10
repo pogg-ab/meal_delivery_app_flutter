@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:meal_ordering_app/widgets/bottom_nav_bar.dart'; // Your custom bottom nav bar
-import 'package:meal_ordering_app/core/theme.dart'; // Your app theme
+import 'package:meal_ordering_app/blocs/cart/cart_bloc.dart';
+import 'package:meal_ordering_app/widgets/bottom_nav_bar.dart';
+import 'package:meal_ordering_app/core/theme.dart';
+import 'package:meal_ordering_app/models/menu_item.dart';
 
 class FoodPreparationPage extends StatefulWidget {
   const FoodPreparationPage({super.key});
@@ -56,9 +59,20 @@ class _FoodPreparationPageState extends State<FoodPreparationPage> {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
 
+    // Use a default MenuItem if none is provided
+    final defaultMenuItem = MenuItem(
+      id: 'default',
+      name: 'Delicious Meal',
+      description: 'A tasty dish prepared just for you.',
+      imageUrl: '',
+      categoryId: '',
+      price: 1000,
+      isAvailable: true,
+    );
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Dine-in Preparation"),
+        title: const Text("Preparation Options"),
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_none),
@@ -72,10 +86,19 @@ class _FoodPreparationPageState extends State<FoodPreparationPage> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
-              "Food Preparation",
+              defaultMenuItem.name,
               style: textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: colorScheme.onBackground,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(defaultMenuItem.description, style: textTheme.bodyMedium),
+            const SizedBox(height: 16),
+            Text(
+              "Price: \$${defaultMenuItem.price.toStringAsFixed(2)}",
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 24),
@@ -111,7 +134,7 @@ class _FoodPreparationPageState extends State<FoodPreparationPage> {
                 decoration: BoxDecoration(
                   color: colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
+                  boxShadow: const [
                     BoxShadow(
                       color: Colors.black12,
                       blurRadius: 6,
@@ -161,21 +184,24 @@ class _FoodPreparationPageState extends State<FoodPreparationPage> {
 
             const Spacer(),
 
-            // Proceed button
+            // Add to Cart button
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () {
-                  context.go('/order_status');
+                  // Always add defaultMenuItem to cart
+                  context.read<CartBloc>().add(
+                    AddToCart(
+                      menuItem: defaultMenuItem,
+                      quantity: 1,
+                      selectedOptions: [],
+                      specialInstructions: "", restaurantId: '',
+                    ),
+                  );
+                  // Navigate to the CartPage
+                  context.go('/cart');
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: const Text("Proceed to Cart"),
+                child: const Text("Confirm Preparation"),
               ),
             ),
           ],

@@ -1,9 +1,8 @@
 // lib/blocs/restaurant/restaurant_state.dart
-import 'package:meal_ordering_app/models/restaurant.dart';
 
-// part 'restaurant_bloc.dart';
+import '../../models/restaurant.dart';
 
-sealed class RestaurantState {}
+abstract class RestaurantState {}
 
 class RestaurantInitial extends RestaurantState {}
 
@@ -11,7 +10,31 @@ class RestaurantLoading extends RestaurantState {}
 
 class RestaurantLoaded extends RestaurantState {
   final List<Restaurant> restaurants;
-  RestaurantLoaded({required this.restaurants});
+  final int page;
+  final bool hasMore;
+  final bool isLoadingMore; // To show bottom loader
+
+  RestaurantLoaded({
+    required this.restaurants,
+    this.page = 1,
+    this.hasMore = true,
+    this.isLoadingMore = false,
+  });
+
+  // Helper to easily create a new state from the old one
+  RestaurantLoaded copyWith({
+    List<Restaurant>? restaurants,
+    int? page,
+    bool? hasMore,
+    bool? isLoadingMore,
+  }) {
+    return RestaurantLoaded(
+      restaurants: restaurants ?? this.restaurants,
+      page: page ?? this.page,
+      hasMore: hasMore ?? this.hasMore,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+    );
+  }
 }
 
 class RestaurantError extends RestaurantState {

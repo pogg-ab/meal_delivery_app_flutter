@@ -1,139 +1,194 @@
-// lib/blocs/cart/cart_bloc.dart
-import 'package:bloc/bloc.dart';
-import 'package:uuid/uuid.dart'; // For generating unique IDs for cart items
+// lib/blocs/cart/cart_bloc.dart (Fully Updated)
 
-import 'package:meal_ordering_app/models/menu_item.dart'; // Import MenuItem
-import 'package:meal_ordering_app/models/cart_item.dart'; // Import CartItem
-// Import other necessary models/repositories if needed
+import 'package:bloc/bloc.dart';
+import 'package:http/http.dart' as http;
+import 'package:logger/logger.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+import 'package:uuid/uuid.dart';
+
+import 'package:meal_ordering_app/models/menu_item.dart';
+import 'package:meal_ordering_app/models/cart_item.dart';
 
 part 'cart_event.dart';
 part 'cart_state.dart';
 
 class CartBloc extends Bloc<CartEvent, CartState> {
-  // Keep track of all unique cart items and their quantities
-  final List<CartItem> _cartItems = [];
-  double _totalAmount = 0.0;
+  final _logger = Logger();
 
   CartBloc() : super(CartInitial()) {
     on<AddToCart>(_onAddToCart);
     on<RemoveFromCart>(_onRemoveFromCart);
     on<UpdateItemQuantity>(_onUpdateItemQuantity);
     on<ClearCart>(_onClearCart);
+    on<PlaceOrder>(_onPlaceOrder); // ✅ Register the new event handler
   }
 
-  Future<void> _onAddToCart(AddToCart event, Emitter<CartState> emit) async {
-    emit(CartLoading());
-    try {
-      // Calculate the price for this specific item instance
-      double itemPrice = event.menuItem.basePrice;
-
-      // Add prices for selected options (this logic can be complex if options are grouped)
-      // For simplicity, let's assume we iterate through all options and find prices.
-      for (var group in event.menuItem.optionGroups) {
-        for (var option in group.options) {
-          // Check if this option was selected by the user
-          if (event.selectedOptions.contains(option.name)) {
-            itemPrice += option.price;
-          }
-        }
-      }
-
-      final double totalPriceForItem = itemPrice * event.quantity;
-
-      // Create a unique ID for this cart item
-      final uuid = Uuid();
-      final cartItemId = uuid.v4(); // Generate a unique ID
-
-      final newItem = CartItem(
-        id: cartItemId,
-        menuItem: event.menuItem,
-        quantity: event.quantity,
-        selectedOptions: event.selectedOptions,
-        specialInstructions: event.specialInstructions,
-        price: totalPriceForItem,
-      );
-
-      _cartItems.add(newItem);
-      _totalAmount += totalPriceForItem;
-
-      emit(CartLoaded(items: List.from(_cartItems), totalAmount: _totalAmount));
-    } catch (e) {
-      emit(CartError(message: e.toString()));
+  // ✅ UPDATED to handle switching restaurants
+  void _onAddToCart(AddToCart event, Emitter<CartState> emit) {
+    final currentState = state;
+    List<CartItem> currentItems = [];
+    if (currentState is CartLoaded) {
+      currentItems = currentState.items;
     }
-  }
 
-  Future<void> _onRemoveFromCart(
-    RemoveFromCart event,
-    Emitter<CartState> emit,
-  ) async {
-    emit(CartLoading());
-    try {
-      final itemToRemove = _cartItems.firstWhere(
-        (item) => item.id == event.cartItemId,
-      );
-      _totalAmount -= itemToRemove.price; // Subtract item's price from total
-      _cartItems.removeWhere((item) => item.id == event.cartItemId);
-      emit(CartLoaded(items: List.from(_cartItems), totalAmount: _totalAmount));
-    } catch (e) {
+    // Check if the cart has items from a different restaurant
+    if (currentItems.isNotEmpty &&
+        currentItems.first.restaurantId != event.restaurantId) {
+      _logger.w("User is trying to add an item from a different restaurant.");
       emit(
-        CartError(message: "Item not found or error removing: ${e.toString()}"),
+        CartLoaded(
+          items: currentItems,
+          totalAmount: _calculateTotal(currentItems),
+          showClearCartDialog: true, // Signal UI to show dialog
+          newRestaurantName:
+              "the new one", // You would pass the actual restaurant name here
+        ),
+      );
+      return; // Stop processing this event until the user confirms
+    }
+
+    final newItem = CartItem(
+      id: const Uuid().v4(),
+      menuItem: event.menuItem,
+      quantity: event.quantity,
+      restaurantId: event.restaurantId,
+      selectedOptions: event.selectedOptions,
+      specialInstructions: event.specialInstructions,
+    );
+
+    final updatedItems = List<CartItem>.from(currentItems)..add(newItem);
+    emit(
+      CartLoaded(
+        items: updatedItems,
+        totalAmount: _calculateTotal(updatedItems),
+      ),
+    );
+    _logger.i("Added '${event.menuItem.name}' to cart.");
+  }
+
+  void _onRemoveFromCart(RemoveFromCart event, Emitter<CartState> emit) {
+    if (state is CartLoaded) {
+      final currentItems = (state as CartLoaded).items;
+      final updatedItems = currentItems
+          .where((item) => item.id != event.cartItem.id)
+          .toList();
+      emit(
+        CartLoaded(
+          items: updatedItems,
+          totalAmount: _calculateTotal(updatedItems),
+        ),
       );
     }
   }
 
-  Future<void> _onUpdateItemQuantity(
+  void _onUpdateItemQuantity(
     UpdateItemQuantity event,
     Emitter<CartState> emit,
-  ) async {
-    emit(CartLoading());
-    try {
-      final itemIndex = _cartItems.indexWhere(
-        (item) => item.id == event.cartItemId,
-      );
-      if (itemIndex != -1) {
-        final oldItem = _cartItems[itemIndex];
-        // Recalculate price for the updated quantity
-        final double pricePerUnit =
-            oldItem.price /
-            oldItem.quantity; // Base price for one item with its options
-        final double newItemPrice = pricePerUnit * event.newQuantity;
-
-        _totalAmount =
-            _totalAmount - oldItem.price + newItemPrice; // Adjust total
-
-        _cartItems[itemIndex] = CartItem(
-          id: oldItem.id,
-          menuItem: oldItem.menuItem,
-          quantity: event.newQuantity,
-          selectedOptions: oldItem.selectedOptions,
-          specialInstructions: oldItem.specialInstructions,
-          price: newItemPrice,
-        );
-
-        // If new quantity is 0 or less, remove the item
-        if (event.newQuantity <= 0) {
-          _cartItems.removeAt(itemIndex);
+  ) {
+    if (state is CartLoaded) {
+      final currentItems = (state as CartLoaded).items;
+      final updatedItems = currentItems.map((item) {
+        if (item.id == event.cartItemId) {
+          return item.copyWith(quantity: event.newQuantity);
         }
-
-        emit(
-          CartLoaded(items: List.from(_cartItems), totalAmount: _totalAmount),
-        );
-      } else {
-        emit(CartError(message: "Item not found in cart to update."));
-      }
-    } catch (e) {
-      emit(CartError(message: "Error updating item quantity: ${e.toString()}"));
+        return item;
+      }).toList();
+      emit(
+        CartLoaded(
+          items: updatedItems,
+          totalAmount: _calculateTotal(updatedItems),
+        ),
+      );
     }
   }
 
-  Future<void> _onClearCart(ClearCart event, Emitter<CartState> emit) async {
-    emit(CartLoading());
-    try {
-      _cartItems.clear();
-      _totalAmount = 0.0;
-      emit(CartLoaded(items: List.from(_cartItems), totalAmount: _totalAmount));
-    } catch (e) {
-      emit(CartError(message: "Error clearing cart: ${e.toString()}"));
+  void _onClearCart(ClearCart event, Emitter<CartState> emit) {
+    emit(CartLoaded(items: [], totalAmount: 0.0));
+    _logger.i("Cart cleared.");
+  }
+
+  // ✅ NEW: Logic for placing the order
+  Future<void> _onPlaceOrder(PlaceOrder event, Emitter<CartState> emit) async {
+    final currentState = state;
+    if (currentState is! CartLoaded || currentState.items.isEmpty) {
+      _logger.w("PlaceOrder event dispatched but cart is empty.");
+      return;
     }
+
+    emit(
+      OrderPlacementInProgress(
+        items: currentState.items,
+        totalAmount: currentState.totalAmount,
+      ),
+    );
+    _logger.i("Placing order...");
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final accessToken = prefs.getString('accessToken');
+      if (accessToken == null) throw Exception("User not authenticated.");
+
+      // Prepare the "items" array for the API
+      final apiItems = currentState.items
+          .map(
+            (item) => {
+              "menu_item_id": item.menuItem.id,
+              "quantity": item.quantity,
+              "instructions": item.specialInstructions ?? "",
+            },
+          )
+          .toList();
+
+      // Prepare the full request body
+      final body = {
+        "items": apiItems,
+        "restaurant_id": currentState.items.first.restaurantId,
+        "instructions": event.instructions,
+        "currency": "ETB", // Correct currency for Ethiopia
+        "is_delivery": event.isDelivery,
+      };
+
+      _logger.d("Placing order with payload: ${jsonEncode(body)}");
+
+      final response = await http.post(
+        Uri.parse("http://72.60.90.233:8001/orders"),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $accessToken',
+        },
+        body: jsonEncode(body),
+      );
+
+      _logger.d(
+        "Place Order Response - Status: ${response.statusCode}, Body: ${response.body}",
+      );
+
+      if (response.statusCode == 201) {
+        final confirmationData = jsonDecode(response.body);
+        _logger.i(
+          "✅ Order placed successfully! Order ID: ${confirmationData['id']}",
+        );
+        emit(OrderPlacementSuccess(orderConfirmation: confirmationData));
+      } else {
+        throw Exception(
+          "Failed to place order. Status code: ${response.statusCode}",
+        );
+      }
+    } catch (e) {
+      _logger.e("Exception during PlaceOrder", error: e);
+      emit(
+        OrderPlacementFailure(
+          error: e.toString(),
+          items: currentState.items,
+          totalAmount: currentState.totalAmount,
+        ),
+      );
+    }
+  }
+
+  // Helper to always have a single source for total calculation
+  double _calculateTotal(List<CartItem> items) {
+    return items.fold(0, (sum, item) => sum + item.totalPrice);
   }
 }

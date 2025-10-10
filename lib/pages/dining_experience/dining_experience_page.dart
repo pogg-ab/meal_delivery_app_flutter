@@ -60,7 +60,7 @@ class _DiningExperiencePageState extends State<DiningExperiencePage> {
           IconButton(
             icon: const Icon(Icons.notifications_none),
             onPressed: () {
-              // TODO: Handle notification tap
+              context.go('/menu_item_detail');
               print("Notification icon tapped");
             },
           ),
@@ -124,7 +124,7 @@ class _DiningExperiencePageState extends State<DiningExperiencePage> {
                   "Have your delicious meal brought right to your doorstep by our delivery partners.",
               icon: Icons.delivery_dining,
               onTap: () {
-                context.go('/home');
+                context.go('/select_location');
                 print("Delivery selected");
               },
             ),

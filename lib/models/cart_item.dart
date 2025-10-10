@@ -1,25 +1,42 @@
-// lib/models/cart_item.dart
-import 'package:meal_ordering_app/models/menu_item.dart'; // Import MenuItem model
+// lib/models/cart_item.dart (Fully Updated)
+
+import 'package:meal_ordering_app/models/menu_item.dart';
 
 class CartItem {
-  final String
-  id; // Unique ID for this item in the cart (e.g., generated or tied to menu item + options)
+  final String id;
   final MenuItem menuItem;
   final int quantity;
-  final List<String>
-  selectedOptions; // E.g., ["Large", "Corn", "Cheese Cheddar"]
+  final List<String> selectedOptions;
   final String? specialInstructions;
-  final double price; // Total price for this item (quantity * (base + options))
+
+  // ✅ ADDED: We now store the restaurant ID with every item.
+  final String restaurantId;
 
   CartItem({
     required this.id,
     required this.menuItem,
     required this.quantity,
+    required this.restaurantId, // ✅ Make it required
     this.selectedOptions = const [],
     this.specialInstructions,
-    required this.price,
   });
 
-  // You might want to add methods for updating quantity, calculating price, etc.
-  // For now, this is a basic model.
+  // A simple getter to calculate the total price for this cart item.
+  double get totalPrice {
+    // Note: The old 'price' field is removed. We calculate it dynamically.
+    // This is simpler now because our new MenuItem has no option pricing.
+    return menuItem.price * quantity;
+  }
+
+  // Helper method for updating quantity, returns a new instance
+  CartItem copyWith({int? quantity}) {
+    return CartItem(
+      id: id,
+      menuItem: menuItem,
+      restaurantId: restaurantId,
+      quantity: quantity ?? this.quantity,
+      selectedOptions: selectedOptions,
+      specialInstructions: specialInstructions,
+    );
+  }
 }

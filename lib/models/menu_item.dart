@@ -1,51 +1,57 @@
-// lib/models/menu_item.dart
+// lib/models/menu_item.dart (Fully Updated)
+
 class MenuItem {
   final String id;
+  final String categoryId;
   final String name;
   final String description;
-  final double basePrice; // The base price of the item
-  final String imageUrl;
-  final bool availability;
+  final double price;
+  final bool isAvailable;
+  final String? imageUrl; // Image URL is nullable in the API
 
-  // Customization Options
-  final List<OptionGroup>
-  optionGroups; // List of groups like Size, Topping, etc.
+  // Placeholder for compatibility with your existing MenuItemDetailSheet
+  // In a real app, you'd fetch these from another endpoint.
+  final List<OptionGroup> optionGroups = const [];
 
   MenuItem({
     required this.id,
+    required this.categoryId,
     required this.name,
     required this.description,
-    required this.basePrice,
-    required this.imageUrl,
-    this.availability = true,
-    this.optionGroups = const [], required double price,
+    required this.price,
+    required this.isAvailable,
+    this.imageUrl,
   });
+
+  factory MenuItem.fromJson(Map<String, dynamic> json) {
+    return MenuItem(
+      id: json['id'] ?? '',
+      categoryId: json['category_id'] ?? '',
+      name: json['name'] ?? 'Unnamed Item',
+      description: json['description'] ?? 'No description available.',
+      // The API returns price as a string, so we must parse it.
+      price: double.tryParse(json['price']?.toString() ?? '0.0') ?? 0.0,
+      isAvailable: json['is_available'] ?? false,
+      imageUrl: json['image_url'],
+    );
+  }
 }
 
-// Model for a group of options (e.g., "Size", "Topping")
+// These classes are likely used by your MenuItemDetailSheet.
+// Keep them here for now for compatibility.
 class OptionGroup {
   final String name;
-  final bool isRequired; // Pick 1 or Optional
   final List<OptionItem> options;
-
-  OptionGroup({
-    required this.name,
-    this.isRequired = false, // Default to optional
-    required this.options,
-  });
+  const OptionGroup({required this.name, required this.options});
 }
 
-// Model for an individual option within a group (e.g., "Large" size, "Corn" topping)
 class OptionItem {
   final String name;
-  final double price; // Additional price for this option
-  final bool isDefault; // Whether this option is selected by default
-  final bool isMultiSelect; // For toppings, where multiple can be selected
-
-  OptionItem({
+  final double price;
+  final bool isDefault;
+  const OptionItem({
     required this.name,
-    this.price = 0.0,
+    required this.price,
     this.isDefault = false,
-    this.isMultiSelect = false,
   });
 }

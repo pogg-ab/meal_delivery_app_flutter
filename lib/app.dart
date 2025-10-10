@@ -1,130 +1,87 @@
+// lib/app.dart (Fully Corrected & Ready to Paste)
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:meal_ordering_app/blocs/cart/cart_bloc.dart';
-import 'package:meal_ordering_app/models/menu_item.dart';
-import 'package:meal_ordering_app/models/restaurant.dart';
-import 'package:meal_ordering_app/pages/auth/login_page.dart';
-import 'package:meal_ordering_app/pages/auth/otp_verification_page.dart';
-import 'package:meal_ordering_app/pages/auth/registration_page.dart';
-import 'package:meal_ordering_app/pages/dining_experience/dining_experience_page.dart';
-import 'package:meal_ordering_app/pages/dining_experience/food_preparation.dart';
-import 'package:meal_ordering_app/pages/dining_experience/order_status.dart';
-import 'package:meal_ordering_app/pages/dining_experience/orders_screen.dart';
-import 'package:meal_ordering_app/pages/payment/payment.dart';
-import 'package:meal_ordering_app/pages/payment/payment_success.dart';
-import 'package:meal_ordering_app/pages/restaurants/restaurant_detail_page.dart';
-import 'package:meal_ordering_app/widgets/menu_item_detail_sheet.dart';
+import 'package:meal_ordering_app/blocs/order/order_bloc.dart';
+import 'package:meal_ordering_app/pages/auth/forgot_password_page.dart';
+import 'package:meal_ordering_app/pages/auth/reset_password_page.dart';
+import 'package:provider/provider.dart'; // ✅ Provider is correctly imported
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:jwt_decoder/jwt_decoder.dart';
 
-import 'blocs/restaurant/restaurant_bloc.dart'; // Import your RestaurantBloc
+import 'blocs/cart/cart_bloc.dart';
+import 'blocs/restaurant/restaurant_bloc.dart';
 import 'core/theme.dart';
+import 'models/menu_item.dart';
+import 'models/restaurant.dart';
+import 'pages/auth/login_page.dart';
+import 'pages/auth/otp_verification_page.dart';
+import 'pages/auth/account_page.dart';
+import 'pages/auth/registration_page.dart';
+import 'pages/delivery/looking_for_a_driver.dart';
+import 'pages/delivery/order-tracking.dart';
+import 'pages/delivery/select_location.dart';
+import 'pages/dining_experience/cart_page.dart';
+import 'pages/dining_experience/dining_experience_page.dart';
+import 'pages/dining_experience/food_preparation.dart';
+import 'pages/dining_experience/order_detail.dart';
+import 'pages/dining_experience/order_status.dart';
+import 'pages/dining_experience/orders_screen.dart';
 import 'pages/home/home_page.dart';
-import 'pages/restaurants/restaurant_list_page.dart'; // We will create this next
+import 'pages/home/notification_page.dart';
+import 'pages/payment/payment.dart';
+import 'pages/payment/payment_success.dart';
+import 'pages/restaurants/restaurant_detail_page.dart';
+import 'pages/restaurants/restaurant_list_page.dart';
+import 'providers/user_provider.dart'; // ✅ Your UserProvider is correctly imported
+import 'widgets/menu_item_detail_sheet.dart';
 
-// Define your router configuration
+Future<bool> checkAuthStatus() async {
+  final prefs = await SharedPreferences.getInstance();
+  final accessToken = prefs.getString('accessToken');
+
+  if (accessToken == null || accessToken.isEmpty) return false;
+
+  final isExpired = JwtDecoder.isExpired(accessToken);
+  if (isExpired) {
+    // Clean up expired tokens
+    await prefs.remove('accessToken');
+    await prefs.remove('refreshToken');
+    await prefs.remove('currentUser'); // Also remove the cached user data
+    return false;
+  }
+  return true;
+}
+
+// Your router configuration remains the same. No changes needed here.
 final GoRouter _router = GoRouter(
-  initialLocation: '/login',
-  redirect: (context, state) {
-    // Front-end only navigation: no login check yet
-    return null; // Always allow navigation
+  initialLocation: '/',
+  redirect: (context, state) async {
+    const unauthenticatedRoutes = [
+      '/login',
+      '/register',
+      '/otp-verification',
+      '/forgot-password',
+      '/reset-password',
+    ];
+
+    final location = state.uri.toString();
+    final isGoingToUnauthenticated = unauthenticatedRoutes.contains(location);
+    final isLoggedIn = await checkAuthStatus();
+
+    if (!isLoggedIn && !isGoingToUnauthenticated) {
+      return '/login';
+    }
+
+    if (isLoggedIn && isGoingToUnauthenticated) {
+      return '/';
+    }
+
+    return null;
   },
-
   routes: <GoRoute>[
-    GoRoute(
-      path: '/',
-      builder: (BuildContext context, GoRouterState state) {
-        return const HomePage();
-      },
-    ),
-    // New route for the restaurant list page
-    GoRoute(
-      path: '/restaurants',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return const RestaurantListPage();
-      },
-    ),
-    GoRoute(
-      path:
-          '/restaurantsdetail', // Use a specific path that matches your navigation call
-      builder: (BuildContext context, GoRouterState state) {
-        // Try to get the restaurant object from 'extra' first
-        final passedRestaurant = state.extra as Restaurant?;
-
-        if (passedRestaurant != null) {
-          return RestaurantDetailPage(restaurant: passedRestaurant);
-        } else {
-          // If not passed via 'extra', try to get it from path parameters (if you set it up)
-          // Or, if you only navigate from HomePage with 'extra', you might not need a fallback for ID.
-          // For now, if 'extra' is null, we'll show an error or navigate back.
-          // A better approach if navigating by ID is to have: path: '/restaurants/:id'
-          // and then fetch the restaurant by that ID.
-
-          // Since we are passing the object directly via extra, if it's null, it's an error.
-          return Scaffold(
-            appBar: AppBar(title: Text('Error')),
-            body: Center(child: Text('Restaurant details not found')),
-          );
-        }
-      },
-    ),
-
-    GoRoute(
-      path: '/dining_experience',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return const DiningExperiencePage();
-      },
-    ),
-    GoRoute(
-      path: '/food_preparation',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return const FoodPreparationPage();
-      },
-    ),
-    GoRoute(
-      path: '/order_status',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return const OrderStatusPage();
-      },
-    ),
-    GoRoute(
-      path: '/payment',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return const PaymentPage();
-      },
-    ),
-    GoRoute(
-      path: '/payment_success',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return const PaymentSuccessPage();
-      },
-    ),
-    GoRoute(
-      path: '/menu_item_detail',
-      builder: (BuildContext context, GoRouterState state) {
-        final extra = state.extra as Map<String, dynamic>?;
-
-        if (extra == null ||
-            extra['menuItem'] == null ||
-            extra['restaurant'] == null) {
-          // Defensive check to avoid null crash
-          return const Scaffold(
-            body: Center(child: Text('Missing data for menu item detail')),
-          );
-        }
-
-        final menuItem = extra['menuItem'] as MenuItem;
-        final restaurant = extra['restaurant'] as Restaurant;
-
-        return MenuItemDetailSheet(menuItem: menuItem, restaurant: restaurant);
-      },
-    ),
-
+    GoRoute(path: '/', builder: (context, state) => const HomePage()),
     GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
     GoRoute(
       path: '/register',
@@ -133,19 +90,86 @@ final GoRouter _router = GoRouter(
     GoRoute(
       path: '/otp-verification',
       builder: (context, state) {
-        final phone = state.extra as String;
-        return OtpVerificationPage(phone: phone);
+        final email = state.extra as String? ?? '';
+        return OtpVerificationPage(email: email);
       },
     ),
     GoRoute(
-      path: '/orders',
-      builder: (BuildContext context, GoRouterState state) {
-        // If you pass filters here, you'd extract them from state.extra or parameters
-        return OrdersPage();
+      path: '/restaurants',
+      builder: (context, state) => const RestaurantListPage(),
+    ),
+    GoRoute(path: '/cart', builder: (context, state) => CartPage()),
+    GoRoute(path: '/account', builder: (context, state) => const AccountPage()),
+    GoRoute(
+      path: '/restaurantsdetail',
+      builder: (context, state) {
+        final restaurant = state.extra as Restaurant?;
+        return restaurant != null
+            ? RestaurantDetailPage(restaurant: restaurant)
+            : const Scaffold(body: Center(child: Text('Restaurant not found')));
       },
     ),
-
-    //FoodPreparationPage
+    GoRoute(
+      path: '/dining_experience',
+      builder: (context, state) => const DiningExperiencePage(),
+    ),
+    GoRoute(
+      path: '/food_preparation',
+      builder: (context, state) => const FoodPreparationPage(),
+    ),
+    GoRoute(
+      path: '/order_detail',
+      builder: (context, state) => const OrderDetailScreen(),
+    ),
+    GoRoute(
+      path: '/order_status',
+      builder: (context, state) => const OrderStatusPage(),
+    ),
+    GoRoute(path: '/payment', builder: (context, state) => const PaymentPage()),
+    GoRoute(
+      path: '/payment_success',
+      builder: (context, state) => const PaymentSuccessPage(),
+    ),
+    GoRoute(
+      path: '/menu_item_detail',
+      builder: (context, state) {
+        final extra = state.extra as Map<String, dynamic>? ?? {};
+        final menuItem = extra['menuItem'] as MenuItem?;
+        final restaurant = extra['restaurant'] as Restaurant?;
+        return (menuItem != null && restaurant != null)
+            ? MenuItemDetailSheet(menuItem: menuItem, restaurant: restaurant)
+            : const Scaffold(body: Center(child: Text('Missing data')));
+      },
+    ),
+    GoRoute(path: '/orders', builder: (context, state) => OrdersPage()),
+    GoRoute(path: '/profile', builder: (context, state) => const AccountPage()),
+    GoRoute(
+      path: '/notifications',
+      builder: (context, state) => NotificationPage(),
+    ),
+    GoRoute(
+      path: '/select_location',
+      builder: (context, state) => const SelectLocationPage(),
+    ),
+    GoRoute(
+      path: '/looking_for_a_driver',
+      builder: (context, state) => const LookingForaDriver(),
+    ),
+    GoRoute(
+      path: '/delivery_tracking',
+      builder: (context, state) => const DeliveryTrackingPage(),
+    ),
+    GoRoute(
+      path: '/forgot-password',
+      builder: (context, state) => const ForgotPasswordPage(),
+    ),
+    GoRoute(
+      path: '/reset-password',
+      builder: (context, state) {
+        final email = state.extra as String? ?? '';
+        return ResetPasswordPage(email: email);
+      },
+    ),
   ],
 );
 
@@ -154,15 +178,19 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
+    // ✅ --- THIS IS THE CORRECTED STRUCTURE ---
+    // Use MultiProvider to combine both BLoCs and ChangeNotifiers.
+    return MultiProvider(
       providers: [
-        BlocProvider<RestaurantBloc>(
-          create: (BuildContext context) => RestaurantBloc(),
-        ),
-        BlocProvider<CartBloc>(
-          create: (BuildContext context) => CartBloc(), // Provide CartBloc here
-        ),
+        // Your new ChangeNotifierProvider for the user state
+        ChangeNotifierProvider(create: (_) => UserProvider()),
+
+        // Your existing BlocProviders
+        BlocProvider<RestaurantBloc>(create: (_) => RestaurantBloc()),
+        BlocProvider<CartBloc>(create: (_) => CartBloc()),
+        BlocProvider<OrderBloc>(create: (_) => OrderBloc()),
       ],
+      // The rest of your app builds as a child of these providers
       child: MaterialApp.router(
         title: 'Food Delivery App',
         theme: appTheme,
@@ -170,5 +198,6 @@ class MyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
       ),
     );
+    // ✅ --- END OF CORRECTION ---
   }
 }

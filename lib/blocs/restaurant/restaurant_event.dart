@@ -1,23 +1,11 @@
-// lib/blocs/restaurant/restaurant_event.dart
-part of 'restaurant_bloc.dart';
+// lib/blocs/restaurant/restaurant_event.dart (Updated)
 
-sealed class RestaurantEvent {}
+abstract class RestaurantEvent {}
 
-class LoadRestaurants extends RestaurantEvent {}
+class LoadRestaurants extends RestaurantEvent {
+  final String? query; // To handle search
+  final bool
+  isRefreshing; // To reset the list for a new search or pull-to-refresh
 
-class SearchRestaurants extends RestaurantEvent {
-  final String query;
-  SearchRestaurants({required this.query});
+  LoadRestaurants({this.query, this.isRefreshing = false});
 }
-
-// New event to apply filters
-class ApplyFilters extends RestaurantEvent {
-  final bool? openNow;
-  final PriceRange? priceRange; // Use the enum we defined
-  final String? cuisine;
-  final bool? nearMe; // Add nearMe if you plan to implement it
-
-  ApplyFilters({this.openNow, this.priceRange, this.cuisine, this.nearMe});
-}
-
-// Add other events as needed, e.g., FilterRestaurantsByCategory, RefreshRestaurants
