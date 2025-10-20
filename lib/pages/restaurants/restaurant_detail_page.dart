@@ -1,5 +1,3 @@
-// lib/pages/restaurants/restaurant_detail_page.dart (Fully Updated)
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -20,7 +18,6 @@ class RestaurantDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Provide the MenuBloc to this page and its children
     return BlocProvider(
       create: (context) =>
           MenuBloc()..add(FetchMenuAndCategories(restaurantId: restaurant.id)),
@@ -65,38 +62,27 @@ class RestaurantDetailView extends StatelessWidget {
                       child: Text("This restaurant has no menu categories."),
                     );
                   }
-                  // Build the tabbed UI
                   return _buildMenuTabs(
                     context,
                     state.categories,
                     state.menuItems,
                   );
                 }
-                return const SizedBox.shrink(); // Initial state
+                return const SizedBox.shrink();
               },
             ),
           ),
         ],
       ),
       bottomNavigationBar: CustomBottomNavigationBar(
-        currentIndex: 2, // Restaurants tab
+        currentIndex: 2,
         onTap: (index) {
           switch (index) {
-            case 0:
-              context.go('/');
-              break;
-            case 1:
-              context.go('/orders');
-              break;
-            case 2:
-              context.go('/restaurants');
-              break;
-            case 3:
-              context.go('/cart');
-              break;
-            case 4:
-              context.go('/account');
-              break;
+            case 0: context.go('/'); break;
+            case 1: context.go('/orders'); break;
+            case 2: context.go('/restaurants'); break;
+            case 3: context.go('/cart'); break;
+            case 4: context.go('/account'); break;
           }
         },
       ),
@@ -126,7 +112,6 @@ class RestaurantDetailView extends StatelessWidget {
           Expanded(
             child: TabBarView(
               children: categories.map((category) {
-                // Filter the menu items that belong to the current category
                 final itemsInCategory = allItems
                     .where((item) => item.categoryId == category.id)
                     .toList();
@@ -151,16 +136,12 @@ class RestaurantDetailView extends StatelessWidget {
     );
   }
 
-  // Your other helper methods (_buildRestaurantHeader, etc.) can be updated to use the restaurant object
-  // and placeholder images for menu items.
-
   Widget _buildRestaurantHeader(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Stack(
       children: [
         Image.asset(
-          restaurant
-              .imageUrl, // Using the placeholder from the Restaurant model
+          'assets/images/resturant.jpg',
           height: 200,
           width: double.infinity,
           fit: BoxFit.cover,
@@ -170,16 +151,28 @@ class RestaurantDetailView extends StatelessWidget {
             child: const Icon(Icons.restaurant, color: Colors.white),
           ),
         ),
-        // ... You can add back the gradient and text overlay if you wish
+        // ✅ ADDED: Gradient for better text readability
+        Positioned.fill(
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.transparent, Colors.black.withOpacity(0.7)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.5, 1.0],
+              ),
+            ),
+          ),
+        ),
         Positioned(
-          bottom: 8,
+          bottom: 16,
           left: 16,
+          right: 16,
           child: Text(
             restaurant.name,
             style: textTheme.headlineSmall?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.bold,
-              shadows: [Shadow(blurRadius: 5)],
             ),
           ),
         ),
@@ -193,15 +186,23 @@ class RestaurantDetailView extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Using a placeholder icon as API does not provide menu item image
           ClipRRect(
             borderRadius: BorderRadius.circular(12.0),
-            child: Container(
+            child: Image.asset(
+              'assets/images/doro-wat.jpg',
               width: 80,
               height: 80,
-              color: Colors.grey[200],
-              child: const Icon(Icons.fastfood, color: Colors.grey),
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  width: 80,
+                  height: 80,
+                  color: Colors.grey[200],
+                  child: const Icon(Icons.fastfood, color: Colors.grey),
+                );
+              },
             ),
           ),
           const SizedBox(width: 12.0),
@@ -223,20 +224,30 @@ class RestaurantDetailView extends StatelessWidget {
                       color: Colors.grey.shade600,
                     ),
                     maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
                 const SizedBox(height: 8.0),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Text(
-                      "ETB ${item.price.toStringAsFixed(2)}", // Assuming ETB currency
+                      "ETB ${item.price.toStringAsFixed(2)}",
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: colorScheme.primary,
                       ),
                     ),
+                    // ✅ CHANGED: Styled the button for consistency
                     ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: item.isAvailable ? colorScheme.primary : Colors.grey,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
                       onPressed: item.isAvailable
                           ? () {
                               showModalBottomSheet(
@@ -251,9 +262,6 @@ class RestaurantDetailView extends StatelessWidget {
                           : null,
                       child: Text(
                         item.isAvailable ? "Add" : "Unavailable",
-                        style: textTheme.labelMedium?.copyWith(
-                          color: Colors.white,
-                        ),
                       ),
                     ),
                   ],

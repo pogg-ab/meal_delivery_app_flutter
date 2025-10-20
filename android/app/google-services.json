@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "217097354685",
+    "project_id": "meal-delivery-app-c74b9",
+    "storage_bucket": "meal-delivery-app-c74b9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:217097354685:android:8d8722f97a2df25c9fa6d4",
+        "android_client_info": {
+          "package_name": "com.example.meal_ordering_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC087ZQzlt4GFfTSRM9r06xUsfjbBMfUlw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

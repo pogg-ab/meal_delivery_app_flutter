@@ -1,12 +1,15 @@
-// lib/app.dart (Fully Corrected & Ready to Paste)
-
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:meal_ordering_app/blocs/notification/notification_bloc.dart';
+import 'package:meal_ordering_app/blocs/notification/notification_event.dart';
 import 'package:meal_ordering_app/blocs/order/order_bloc.dart';
+import 'package:meal_ordering_app/models/notification_model.dart';
+import 'package:meal_ordering_app/models/order_model.dart';
 import 'package:meal_ordering_app/pages/auth/forgot_password_page.dart';
 import 'package:meal_ordering_app/pages/auth/reset_password_page.dart';
-import 'package:provider/provider.dart'; // ✅ Provider is correctly imported
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 
@@ -34,7 +37,8 @@ import 'pages/payment/payment.dart';
 import 'pages/payment/payment_success.dart';
 import 'pages/restaurants/restaurant_detail_page.dart';
 import 'pages/restaurants/restaurant_list_page.dart';
-import 'providers/user_provider.dart'; // ✅ Your UserProvider is correctly imported
+import 'providers/user_provider.dart';
+import 'services/notification_service.dart';
 import 'widgets/menu_item_detail_sheet.dart';
 
 Future<bool> checkAuthStatus() async {
@@ -45,16 +49,14 @@ Future<bool> checkAuthStatus() async {
 
   final isExpired = JwtDecoder.isExpired(accessToken);
   if (isExpired) {
-    // Clean up expired tokens
     await prefs.remove('accessToken');
     await prefs.remove('refreshToken');
-    await prefs.remove('currentUser'); // Also remove the cached user data
+    await prefs.remove('currentUser');
     return false;
   }
   return true;
 }
 
-// Your router configuration remains the same. No changes needed here.
 final GoRouter _router = GoRouter(
   initialLocation: '/',
   redirect: (context, state) async {
@@ -119,7 +121,10 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/order_detail',
-      builder: (context, state) => const OrderDetailScreen(),
+      builder: (BuildContext context, GoRouterState state) {
+        final order = state.extra as OrderModel;
+        return OrderDetailScreen(order: order);
+      },
     ),
     GoRoute(
       path: '/order_status',
@@ -141,11 +146,11 @@ final GoRouter _router = GoRouter(
             : const Scaffold(body: Center(child: Text('Missing data')));
       },
     ),
-    GoRoute(path: '/orders', builder: (context, state) => OrdersPage()),
+    GoRoute(path: '/orders', builder: (context, state) => const OrdersPage()),
     GoRoute(path: '/profile', builder: (context, state) => const AccountPage()),
     GoRoute(
       path: '/notifications',
-      builder: (context, state) => NotificationPage(),
+      builder: (context, state) => const NotificationPage(),
     ),
     GoRoute(
       path: '/select_location',
@@ -173,24 +178,104 @@ final GoRouter _router = GoRouter(
   ],
 );
 
-class MyApp extends StatelessWidget {
+// --- MODIFIED: Converted to a StatefulWidget ---
+class MyApp extends StatefulWidget {
   const MyApp({Key? key}) : super(key: key);
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  // --- NEW: Logic moved here from HomePage ---
+  final NotificationService _notificationService = NotificationService();
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeNotifications();
+  }
+
+  void _initializeNotifications() {
+    // We use the GoRouter's navigatorKey to get a context that is "above" all other scaffolds.
+    final navigatorKey = _router.routerDelegate.navigatorKey;
+
+    _notificationService.initialize((RemoteMessage message) {
+      final notification = message.notification;
+      // We need to ensure the context is available before showing the SnackBar
+      if (notification != null && navigatorKey.currentContext != null) {
+        // Create the model and add it to the BLoC
+        final newNotification = NotificationModel(
+          id: message.messageId ?? DateTime.now().toIso8601String(),
+          title: notification.title ?? 'No Title',
+          body: notification.body ?? 'No Body',
+          receivedAt: DateTime.now(),
+        );
+        // Use the context from the navigatorKey to access the BLoC
+        navigatorKey.currentContext!.read<NotificationBloc>().add(AddNotification(newNotification));
+
+        // Use the same context to show a truly global SnackBar
+        ScaffoldMessenger.of(navigatorKey.currentContext!).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.notifications_active, color: Colors.white),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        notification.title ?? 'New Notification',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                      if (notification.body != null)
+                        Text(
+                          notification.body!,
+                          style: TextStyle(color: Colors.white.withOpacity(0.9)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: Theme.of(navigatorKey.currentContext!).colorScheme.secondary,
+            behavior: SnackBarBehavior.floating,
+            dismissDirection: DismissDirection.up,
+            margin: EdgeInsets.only(
+              bottom: MediaQuery.of(navigatorKey.currentContext!).size.height - 150,
+              left: 12,
+              right: 12,
+            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            action: SnackBarAction(
+              label: 'VIEW',
+              textColor: Colors.white,
+              onPressed: () => _router.go('/notifications'),
+            ),
+          ),
+        );
+      }
+    });
+  }
+  // --- END OF NEW LOGIC ---
+
+  @override
   Widget build(BuildContext context) {
-    // ✅ --- THIS IS THE CORRECTED STRUCTURE ---
-    // Use MultiProvider to combine both BLoCs and ChangeNotifiers.
     return MultiProvider(
       providers: [
-        // Your new ChangeNotifierProvider for the user state
-        ChangeNotifierProvider(create: (_) => UserProvider()),
-
-        // Your existing BlocProviders
+        ChangeNotifierProvider(
+          create: (_) => UserProvider(),
+          lazy: false,
+        ),
         BlocProvider<RestaurantBloc>(create: (_) => RestaurantBloc()),
         BlocProvider<CartBloc>(create: (_) => CartBloc()),
         BlocProvider<OrderBloc>(create: (_) => OrderBloc()),
+        BlocProvider<NotificationBloc>(create: (_) => NotificationBloc()),
       ],
-      // The rest of your app builds as a child of these providers
       child: MaterialApp.router(
         title: 'Food Delivery App',
         theme: appTheme,
@@ -198,6 +283,5 @@ class MyApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
       ),
     );
-    // ✅ --- END OF CORRECTION ---
   }
 }

@@ -1,23 +1,40 @@
-// lib/providers/user_provider.dart (Fully Updated with Secure Logout)
-
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:logger/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/user_model.dart'; // Adjust import path if needed
+
+import '../services/notification_service.dart';
+import '../models/user_model.dart';
 
 class UserProvider with ChangeNotifier {
   final Logger _logger = Logger(printer: PrettyPrinter(methodCount: 1));
   UserModel? _currentUser;
   bool _isLoading = false;
 
+  final NotificationService _notificationService = NotificationService();
+
   UserModel? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
   bool get isLoggedIn => _currentUser != null;
 
+  // --- MODIFIED: The constructor now kicks off a full initialization ---
   UserProvider() {
-    _loadUserFromStorage();
+    _initializeUserSession();
+  }
+
+  // --- NEW: A robust initialization method that runs on app start ---
+  Future<void> _initializeUserSession() async {
+    _logger.i("Initializing user session...");
+    // First, try to load the user from the phone's storage
+    await _loadUserFromStorage();
+    
+    // If a user was successfully loaded from storage, they are logged in.
+    if (isLoggedIn) {
+      _logger.i("User loaded from storage. Now registering device for notifications.");
+      // This is the crucial step: register the token right after loading the user.
+      await _notificationService.registerDeviceToken();
+    }
   }
 
   Future<bool> fetchAndSetUser() async {
@@ -53,6 +70,11 @@ class UserProvider with ChangeNotifier {
         _logger.i(
           "✅ User '${_currentUser!.username}' fetched and stored successfully.",
         );
+
+        // We still keep this call here for the active login flow
+        _logger.i("User fetched from network, proceeding to register device for notifications.");
+        await _notificationService.registerDeviceToken();
+
         return true;
       } else {
         _logger.e(
@@ -74,19 +96,14 @@ class UserProvider with ChangeNotifier {
     final userJson = prefs.getString('currentUser');
     if (userJson != null) {
       _currentUser = userModelFromJson(userJson);
-      _logger.i(
-        "Loaded user '${_currentUser!.username}' from persistent storage.",
-      );
       notifyListeners();
     }
   }
 
-  // ✅ --- THIS IS THE UPDATED LOGOUT METHOD ---
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     final refreshToken = prefs.getString('refreshToken');
 
-    // 1. Tell the server to invalidate the refresh token (server-side logout)
     if (refreshToken != null) {
       _logger.i("Attempting to revoke refresh token on the server.");
       try {
@@ -109,7 +126,6 @@ class UserProvider with ChangeNotifier {
       _logger.w("No refresh token found to revoke.");
     }
 
-    // 2. Always clear local data and state (client-side logout)
     _currentUser = null;
     await prefs.remove('accessToken');
     await prefs.remove('refreshToken');
@@ -117,8 +133,7 @@ class UserProvider with ChangeNotifier {
     _logger.i(
       "User logged out. All local credentials and data have been cleared.",
     );
-
-    // 3. Notify all listeners that the user state has changed
+    
     notifyListeners();
   }
 }

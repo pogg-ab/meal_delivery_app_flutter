@@ -17,3 +17,10 @@ class OrdersError extends OrderState {
   final String message;
   OrdersError({required this.message});
 }
+
+class OrderCancellationSuccess extends OrderState {}
+
+class OrderCancellationFailure extends OrderState {
+  final String message;
+  OrderCancellationFailure({required this.message});
+}

@@ -1,4 +1,4 @@
-// lib/pages/dining_experience/cart_page.dart (Fully Corrected & Final)
+// lib/pages/dining_experience/cart_page.dart (Final Code with Correct Navigation)
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -84,16 +84,15 @@ class _CartPageState extends State<CartPage> {
               state.newRestaurantName ?? 'this restaurant',
             );
           }
+          // ✅ THIS BLOCK IS NOW CORRECT
           if (state is OrderPlacementSuccess) {
             Fluttertoast.showToast(
               msg: "Order placed successfully!",
               backgroundColor: Colors.green,
             );
             context.read<CartBloc>().add(ClearCart());
-            context.go(
-              '/delivery_tracking',
-              extra: state.orderConfirmation['id'],
-            );
+            // This now navigates to your desired "My Orders" page.
+            context.go('/orders');
           }
           if (state is OrderPlacementFailure) {
             Fluttertoast.showToast(
@@ -210,8 +209,6 @@ class _CartPageState extends State<CartPage> {
       ),
     );
   }
-
-  // ✅ --- HELPER WIDGETS ARE NOW FULLY IMPLEMENTED ---
 
   Widget _buildEmptyCartView(BuildContext context) {
     return Center(

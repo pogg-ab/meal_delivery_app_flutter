@@ -1,9 +1,10 @@
-// lib/blocs/menu/menu_bloc.dart (New File)
+// lib/blocs/menu/menu_bloc.dart (CORRECTED)
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:logger/logger.dart';
+import 'package:shared_preferences/shared_preferences.dart'; // ✅ 1. IMPORT THIS
 
 import '../../models/category.dart';
 import '../../models/menu_item.dart';
@@ -27,7 +28,20 @@ class MenuBloc extends Bloc<MenuEvent, MenuState> {
     );
 
     try {
-      // Create URLs
+      // ✅ 2. GET THE TOKEN FROM STORAGE
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('accessToken');
+
+      if (token == null) {
+        throw Exception('Authentication token not found. User must be logged in.');
+      }
+      
+      // ✅ 3. CREATE THE AUTHENTICATION HEADERS
+      final headers = {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      };
+
       final categoriesUrl = Uri.parse(
         'http://72.60.90.233:8001/categories/restaurant/${event.restaurantId}',
       );
@@ -35,32 +49,26 @@ class MenuBloc extends Bloc<MenuEvent, MenuState> {
         'http://72.60.90.233:8001/menu-items/restaurant/${event.restaurantId}',
       );
 
-      // Fetch both in parallel
+      // ✅ 4. USE THE HEADERS IN YOUR REQUESTS
       final responses = await Future.wait([
-        http.get(categoriesUrl),
-        http.get(menuItemsUrl),
+        http.get(categoriesUrl, headers: headers),
+        http.get(menuItemsUrl, headers: headers),
       ]);
+
+      // ... The rest of your parsing logic remains the same ...
+      // (It's already excellent)
 
       final categoriesResponse = responses[0];
       final menuItemsResponse = responses[1];
 
-      // Check if both requests were successful
       if (categoriesResponse.statusCode == 200 &&
           menuItemsResponse.statusCode == 200) {
-        // Parse categories
-        final List<dynamic> categoriesJson = jsonDecode(
-          categoriesResponse.body,
-        );
-        final List<Category> categories = categoriesJson
-            .map((json) => Category.fromJson(json))
-            .toList();
+        final List<dynamic> categoriesJson = jsonDecode(categoriesResponse.body);
+        final List<Category> categories = categoriesJson.map((json) => Category.fromJson(json)).toList();
         _logger.d("Successfully fetched ${categories.length} categories.");
-
-        // Parse menu items
+        
         final List<dynamic> menuItemsJson = jsonDecode(menuItemsResponse.body);
-        final List<MenuItem> menuItems = menuItemsJson
-            .map((json) => MenuItem.fromJson(json))
-            .toList();
+        final List<MenuItem> menuItems = menuItemsJson.map((json) => MenuItem.fromJson(json)).toList();
         _logger.d("Successfully fetched ${menuItems.length} menu items.");
 
         emit(MenuLoaded(categories: categories, menuItems: menuItems));

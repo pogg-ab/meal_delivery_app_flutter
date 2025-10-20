@@ -1,6 +1,7 @@
-// lib/pages/reset_password_page.dart (New File)
+// lib/pages/reset_password_page.dart (Fully Updated)
 
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -73,6 +74,35 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
     }
   }
 
+  // ✅ NEW METHOD FOR RESENDING OTP
+  Future<void> _resendOtp() async {
+    _logger.i("Requesting to resend OTP for ${widget.email}");
+    // This is a quick action, so we won't use the main loading spinner.
+    // We'll just show toasts for feedback.
+    try {
+      // NOTE: Using the /auth/resend endpoint
+      final response = await http.post(
+        Uri.parse("http://72.60.90.233:8000/auth/resend"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({"email": widget.email}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        Fluttertoast.showToast(
+            msg: "A new OTP has been sent to your email.",
+            backgroundColor: Colors.green);
+      } else {
+        Fluttertoast.showToast(
+            msg: "Failed to resend OTP. Please try again later.",
+            backgroundColor: Colors.red);
+      }
+    } catch (e) {
+      _logger.e("Error resending OTP", error: e);
+      Fluttertoast.showToast(
+          msg: "A network error occurred.", backgroundColor: Colors.orange);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -132,8 +162,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                     ),
                   ),
                   validator: (value) {
-                    if (value == null || value.length < 6)
+                    if (value == null || value.length < 6) {
                       return "Password must be at least 6 characters";
+                    }
                     return null;
                   },
                 ),
@@ -141,7 +172,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                 TextFormField(
                   controller: _confirmPasswordController,
                   obscureText: _isConfirmPasswordObscured,
-                  decoration: _inputDecoration("Confirm New Password").copyWith(
+                  decoration:
+                      _inputDecoration("Confirm New Password").copyWith(
                     suffixIcon: IconButton(
                       icon: Icon(
                         _isConfirmPasswordObscured
@@ -155,8 +187,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                     ),
                   ),
                   validator: (value) {
-                    if (value != _passwordController.text)
+                    if (value != _passwordController.text) {
                       return "Passwords do not match";
+                    }
                     return null;
                   },
                 ),
@@ -176,6 +209,17 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                           "Reset Password",
                           style: TextStyle(fontSize: 16, color: Colors.white),
                         ),
+                ),
+                const SizedBox(height: 16),
+                // ✅ NEW "RESEND OTP" BUTTON
+                TextButton(
+                  onPressed: _isLoading
+                      ? null
+                      : _resendOtp, // Disable while main action is loading
+                  child: const Text(
+                    "Didn't receive the code? Resend OTP",
+                    style: TextStyle(color: Color(0xFFB28C5F)),
+                  ),
                 ),
               ],
             ),
